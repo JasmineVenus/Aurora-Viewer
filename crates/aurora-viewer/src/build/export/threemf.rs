@@ -94,29 +94,22 @@ fn weld(prim: &Prim) -> (Vec<[f32; 3]>, Vec<u32>) {
 fn model_xml(model: &Model, tool: &str) -> String {
     let mut x = String::with_capacity(1024 + model.prims.iter().map(|p| p.positions.len() * 110).sum::<usize>());
     x.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-    if model.materials.is_empty() {
-        x.push_str("<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n");
-    } else {
-        x.push_str(
-            "<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\" \
-xmlns:m=\"http://schemas.microsoft.com/3dmanufacturing/material/2015/02\" requiredextensions=\"m\">\n",
-        );
-    }
+    x.push_str("<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n");
     let _ = writeln!(x, "  <metadata name=\"Application\">{}</metadata>", escape(tool));
     x.push_str("  <resources>\n");
     // id 1 is the materials; the objects follow
     let mut next_id = 1;
     if !model.materials.is_empty() {
-        x.push_str("    <m:basematerials id=\"1\">\n");
+        x.push_str("    <basematerials id=\"1\">\n");
         for material in &model.materials {
             let _ = writeln!(
                 x,
-                "      <m:base name=\"{}\" displaycolor=\"{}\"/>",
+                "      <base name=\"{}\" displaycolor=\"{}\"/>",
                 escape(&material.name),
                 color(material.color)
             );
         }
-        x.push_str("    </m:basematerials>\n");
+        x.push_str("    </basematerials>\n");
         next_id = 2;
     }
     let mut build: Vec<u32> = Vec::new();
@@ -225,8 +218,8 @@ mod tests {
         );
         let xml = read_model(&model);
         assert!(xml.contains("unit=\"millimeter\""), "{xml}");
-        assert!(xml.contains("requiredextensions=\"m\""));
-        assert!(xml.contains("<m:base name=\"Material0\" displaycolor=\"#FF0000FF\"/>"), "{xml}");
+        assert!(!xml.contains("requiredextensions"), "{xml}");
+        assert!(xml.contains("<base name=\"Material0\" displaycolor=\"#FF0000FF\"/>"), "{xml}");
         assert!(xml.contains("displaycolor=\"#0000FF80\""), "the alpha is kept: {xml}");
         // one object per prim, four welded vertices and two triangles each
         assert_eq!(xml.matches("<object ").count(), 2);
