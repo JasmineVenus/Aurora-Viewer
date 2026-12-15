@@ -1095,6 +1095,8 @@ fn self_menu(ui: &mut Builder, f: &Facts, id: Uuid) {
         aurora_i18n::tr!("ui-context-refresh-textures"),
         CtxAction::RefreshAvatarTextures(id),
     );
+    ui.separator();
+    save_as_submenu(ui, id);
 }
 
 /// "Sit" (on the ground, Self.SitDown) and "Stand up"; greyed too when RLVa

@@ -136,7 +136,7 @@ fn model_xml(model: &Model, tool: &str) -> String {
         let _ = writeln!(x, "    <object id=\"{id}\" type=\"model\" name=\"{}\">", escape(&prim.name));
         x.push_str("      <mesh>\n        <vertices>\n");
         for v in &vertices {
-            let _ = writeln!(x, "          <v x=\"{}\" y=\"{}\" z=\"{}\"/>", v[0], v[1], v[2]);
+            let _ = writeln!(x, "          <vertex x=\"{}\" y=\"{}\" z=\"{}\"/>", v[0], v[1], v[2]);
         }
         x.push_str("        </vertices>\n        <triangles>\n");
         for (a, b, c, material) in &triangles {
@@ -151,8 +151,20 @@ fn model_xml(model: &Model, tool: &str) -> String {
         }
         x.push_str("        </triangles>\n      </mesh>\n    </object>\n");
     }
+    let build_items = if build.len() > 1 {
+        let assembly_id = next_id;
+        let _ = writeln!(x, "    <object id=\"{assembly_id}\" type=\"model\">");
+        x.push_str("      <components>\n");
+        for id in &build {
+            let _ = writeln!(x, "        <component objectid=\"{id}\"/>");
+        }
+        x.push_str("      </components>\n    </object>\n");
+        vec![assembly_id]
+    } else {
+        build
+    };
     x.push_str("  </resources>\n  <build>\n");
-    for id in &build {
+    for id in &build_items {
         let _ = writeln!(x, "    <item objectid=\"{id}\"/>");
     }
     x.push_str("  </build>\n</model>\n");
@@ -221,21 +233,24 @@ mod tests {
         assert!(!xml.contains("requiredextensions"), "{xml}");
         assert!(xml.contains("<base name=\"Material0\" displaycolor=\"#FF0000FF\"/>"), "{xml}");
         assert!(xml.contains("displaycolor=\"#0000FF80\""), "the alpha is kept: {xml}");
-        // one object per prim, four welded vertices and two triangles each
-        assert_eq!(xml.matches("<object ").count(), 2);
-        assert_eq!(xml.matches("<v ").count(), 8, "{xml}");
+        // two prims are grouped into one assembly object so slicers keep their relative positions
+        assert_eq!(xml.matches("<object ").count(), 3);
+        assert!(
+            xml.contains("<component objectid=\"2\"/>")
+                && xml.contains("<component objectid=\"3\"/>")
+                && xml.contains("<item objectid=\"4\"/>"),
+            "{xml}"
+        );
+        assert_eq!(xml.matches("<vertex ").count(), 8, "{xml}");
         assert_eq!(xml.matches("<triangle ").count(), 4);
         // millimetres, the grid's north mirrored, the winding swapped
-        assert!(xml.contains("<v x=\"-1000\" y=\"500\" z=\"0\"/>"), "{xml}");
+        assert!(xml.contains("<vertex x=\"-1000\" y=\"500\" z=\"0\"/>"), "{xml}");
         assert!(xml.contains("<triangle v1=\"0\" v2=\"2\" v3=\"1\" pid=\"1\" p1=\"0\"/>"), "{xml}");
         assert!(
             xml.contains("<triangle v1=\"0\" v2=\"2\" v3=\"1\" pid=\"1\" p1=\"1\"/>"),
             "the second prim's material: {xml}"
         );
-        assert!(
-            xml.contains("<item objectid=\"2\"/>") && xml.contains("<item objectid=\"3\"/>"),
-            "{xml}"
-        );
+        assert!(xml.contains("<item objectid=\"4\"/>"), "{xml}");
     }
 
     #[test]
@@ -251,7 +266,7 @@ mod tests {
         let model = build(&[prim(Vec3::ZERO, vec![east, west])], &Settings::default());
         assert_eq!(model.prims[0].positions.len(), 8);
         let xml = read_model(&model);
-        assert_eq!(xml.matches("<v ").count(), 6, "the shared edge is written once: {xml}");
+        assert_eq!(xml.matches("<vertex ").count(), 6, "the shared edge is written once: {xml}");
         assert_eq!(xml.matches("<triangle ").count(), 4);
     }
 

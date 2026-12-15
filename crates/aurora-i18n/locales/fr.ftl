@@ -16038,6 +16038,7 @@ object-export-prims = Prims exportables : { $count }/{ $total }
 object-export-textures = Textures exportables : { $count }/{ $total }
 object-export-waiting = Lecture des propriétés et des formes des objets…
 object-export-nothing = Aucune de ces prims ne peut être enregistrée : seules les prims qui vous appartiennent et que vous avez créées le peuvent (avec un mesh ou une sculpt map importés par vous).
+object-export-incomplete-warning = Certains composants n'ont pas les permissions d'exportation ; l'exportation peut être incomplète.
 object-export-options = Options
 object-export-save-textures = Enregistrer les textures
 object-export-consolidate = Consolider les textures

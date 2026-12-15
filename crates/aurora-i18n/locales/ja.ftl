@@ -15846,6 +15846,7 @@ object-export-prims = エクスポート可能なプリム数：全{ $total }個
 object-export-textures = エクスポート可能なテクスチャ数：全{ $total }枚中{ $count }枚
 object-export-waiting = オブジェクトのプロパティと形状を読み込んでいます…
 object-export-nothing = 保存できるプリムはありません。保存できるのは、所有していて自分で作成したプリムだけです（メッシュやスカルプトマップも自分でアップロードしたもの）。
+object-export-incomplete-warning = エクスポート権限のないコンポーネントがあるため、エクスポートが不完全になる場合があります。
 object-export-options = オプション
 object-export-save-textures = テクスチャを保存
 object-export-consolidate = テクスチャを統合

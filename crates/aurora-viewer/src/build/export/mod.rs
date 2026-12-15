@@ -36,6 +36,7 @@
 //! The window is `build/ui/export.rs`, the steps on the app's side
 //! `app/object_export.rs`.
 
+pub mod avatar;
 pub mod collada;
 pub mod gather;
 pub mod model;

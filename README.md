@@ -50,6 +50,7 @@ OliViewer tracks upstream **Aurora Viewer** so desktop users keep the full moder
 - **Custom Branding & Default Grids:** Supports external local brand and grid presets (`brand.example.json`, `grids.example.json`) without polluting upstream merges.
 - **Separate Versioning & About Attribution:** Displays OliViewer's own build version alongside the upstream Aurora Viewer commit/version reference in **About** and logs.
 - **Toolbar Overflow Edge Arrows:** Subtle edge scroll arrows when bottom toolbars overflow narrow windows.
+- **Posed Avatar & 3D-Print Export (STL / 3MF):** Export your avatar (system body morphs, posed attachments, and CPU-skinned rigged meshes) in its current pose via the self context menu (`Save as`), with incomplete-export permission warnings and 3MF Core assembly compatibility for slicers such as Bambu Studio.
 
 ---
 

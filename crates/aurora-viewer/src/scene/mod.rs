@@ -4770,6 +4770,19 @@ impl Scene {
         slot * anim::PALETTE_JOINTS as u32
     }
 
+    pub(crate) fn posed_world_matrices(&mut self, owner: Uuid) -> Vec<Mat4> {
+        let base = self.palette_base(owner) as usize;
+        let len = self.avatar_lib.rig.len();
+        (0..len)
+            .map(|j| {
+                self.palettes
+                    .get(base + j)
+                    .map(|m| Mat4::from_cols_array_2d(m))
+                    .unwrap_or(Mat4::IDENTITY)
+            })
+            .collect()
+    }
+
     /// `model`: the object's placement, relative to `anchor` when the GPU
     /// places it (a worn object, anchors.rs).
     fn rebuild_faces(

@@ -152,6 +152,16 @@ impl ExportWindow {
                     ui.add_space(8.0);
                     section(ui, p, aurora_i18n::tr!("object-export-object-info"));
                     common::text(ui, p, &aurora_i18n::tr!("object-export-prims", count = s.allowed, total = s.total));
+                    if !s.waiting && s.total > 0 && s.allowed < s.total {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(aurora_i18n::tr!("object-export-incomplete-warning"))
+                                    .size(11.5)
+                                    .color(p.warn),
+                            )
+                            .wrap(),
+                        );
+                    }
                     if loose_textures {
                         common::text(
                             ui,
