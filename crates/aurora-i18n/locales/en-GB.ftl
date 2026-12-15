@@ -905,3 +905,5 @@ ui-options-plates-friend-tint = Colour friends’ plate backgrounds
 ui-options-spelling-extra-hint = Words in these dictionaries are also recognised as correctly spelled.
 director-shot-ccw = Anticlockwise
 keybinds-orbit-counterclockwise = Orbit anticlockwise
+
+object-export-print-note = Print formats: the size is in millimetres; the textures are not included.

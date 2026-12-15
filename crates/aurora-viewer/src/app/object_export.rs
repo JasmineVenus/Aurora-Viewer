@@ -20,18 +20,19 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Object › Save as › Collada / OBJ on the app's side: the window opened on
-//! the menu's selection, the rights read again as properties, shapes and
-//! texture comments arrive, then Save as: the file dialog, the shapes
-//! gathered and the file written on a worker, the textures beside it.
-//! Port of ColladaExportFloater (indra/newview/daeexport.cpp, Latif Khalifa
-//! and Cinder Biscuits, LGPL 2.1); the rules are in `build/export/`.
+//! Object › Save as (Collada, OBJ, STL, 3MF) on the app's side: the
+//! window opened on the menu's selection, the rights read again as
+//! properties, shapes and texture comments arrive, then Save as: the
+//! file dialog, the shapes gathered and the file written on a worker,
+//! the textures beside it where the format has them. Port of
+//! ColladaExportFloater (indra/newview/daeexport.cpp, Latif Khalifa and
+//! Cinder Biscuits, LGPL 2.1); the rules are in `build/export/`.
 
 use super::App;
 use crate::build::export::gather::{self, PrimInput, Waiting};
 use crate::build::export::rights::{self, Context};
 use crate::build::export::textures::TextureSaver;
-use crate::build::export::{Format, Settings, TextureFiles, collada, model, obj};
+use crate::build::export::{Format, Settings, TextureFiles, collada, model, obj, stl, threemf};
 use crate::build::ui::export::{Action, Progress, Summary};
 use crate::world::inventory::actions::ExportGrid;
 use crate::world::objects::ObjKey;
@@ -414,6 +415,8 @@ impl App {
                 aurora_i18n::tr!("object-export-collada"),
             ),
             Format::Obj => (aurora_i18n::tr!("object-export-obj-files"), aurora_i18n::tr!("object-export-obj")),
+            Format::Stl => (aurora_i18n::tr!("object-export-stl-files"), aurora_i18n::tr!("object-export-stl")),
+            Format::ThreeMf => (aurora_i18n::tr!("object-export-3mf-files"), aurora_i18n::tr!("object-export-3mf")),
         };
         let (filter, title) = (filter.to_owned(), title.to_owned());
         let (tx, rx) = crossbeam_channel::bounded(1);
@@ -533,7 +536,9 @@ impl App {
             .filter(|n| !n.is_empty())
             .unwrap_or_else(|| "Unknown".into());
         let date = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S").to_string();
-        let textures = (settings.textures && !files.names.is_empty()).then(|| TextureSaver::new(&files, &path, format));
+        // loose texture files only where the format has them (Collada, OBJ)
+        let textures = (settings.textures && settings.format.loose_textures() && !files.names.is_empty())
+            .then(|| TextureSaver::new(&files, &path, format));
         let (tx, rx) = crossbeam_channel::bounded(1);
         let wake = ctx.clone();
         let target = path.clone();
@@ -553,6 +558,14 @@ impl App {
                     crate::atomic_file::write(&mtl, obj::write_mtl(&model, &files, &settings, &tool).as_bytes())
                         .and_then(|()| crate::atomic_file::write(&target, obj::write_obj(&model, &mtl_name, &tool).as_bytes()))
                 }
+                Format::Stl => {
+                    let bytes = stl::write_stl(&model, &tool);
+                    crate::atomic_file::write(&target, &bytes)
+                }
+                Format::ThreeMf => match threemf::write_3mf(&model, &tool) {
+                    Ok(bytes) => crate::atomic_file::write(&target, &bytes),
+                    Err(reason) => Err(std::io::Error::other(reason)),
+                },
             };
             log::info!(
                 "object export: {} prims, {} triangles, {} materials",
@@ -635,7 +648,12 @@ impl App {
                 log::info!("demo object export: lamp at {at:?}");
             }
             700 => {
-                let format = if mode == "obj" { Format::Obj } else { Format::Collada };
+                let format = match mode {
+                    "obj" => Format::Obj,
+                    "stl" => Format::Stl,
+                    "3mf" => Format::ThreeMf,
+                    _ => Format::Collada,
+                };
                 self.open_object_export(root, format);
             }
             900 => {

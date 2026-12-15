@@ -1037,10 +1037,10 @@ fn derender_items(ui: &mut Builder, id: Uuid, temporary: &str, enabled: bool) {
     );
 }
 
-/// "Save as" (Export Menu) on the prim `id`: Collada and OBJ open the
-/// export window, which shows what the rights let through
-/// (Object.EnableExport only asks for a selection). Backup waits for its
-/// own task.
+/// "Save as" (Export Menu) on the prim `id`: Collada, OBJ and the print
+/// formats STL and 3MF open the export window, which shows what the
+/// rights let through (Object.EnableExport only asks for a selection).
+/// Backup waits for its own task.
 fn save_as_submenu(ui: &mut Builder, id: Uuid) {
     use crate::build::export::Format;
     ui.submenu("device-floppy-filled", aurora_i18n::tr!("common-save-as"), true, |ui| {
@@ -1051,6 +1051,12 @@ fn save_as_submenu(ui: &mut Builder, id: Uuid) {
             CtxAction::SaveAs(id, Format::Collada),
         );
         ui.item("box", aurora_i18n::tr!("ui-context-save-obj"), CtxAction::SaveAs(id, Format::Obj));
+        ui.item("box", aurora_i18n::tr!("ui-context-save-stl"), CtxAction::SaveAs(id, Format::Stl));
+        ui.item(
+            "box",
+            aurora_i18n::tr!("ui-context-save-3mf"),
+            CtxAction::SaveAs(id, Format::ThreeMf),
+        );
     });
 }
 
@@ -2066,7 +2072,7 @@ mod tests {
     }
 
     #[test]
-    fn save_as_opens_the_collada_and_obj_export_of_the_prim() {
+    fn save_as_opens_the_collada_obj_stl_and_3mf_export_of_the_prim() {
         use crate::build::export::Format;
         let f = Facts::default();
         let menu = || world_menu(&object_target(), &f, Vec3::ZERO);
@@ -2074,6 +2080,10 @@ mod tests {
         assert!(collada.enabled && matches!(collada.kind, Kind::Action(CtxAction::SaveAs(id, Format::Collada)) if id == ID));
         let obj = row(menu(), "ui-context-save-obj");
         assert!(obj.enabled && matches!(obj.kind, Kind::Action(CtxAction::SaveAs(id, Format::Obj)) if id == ID));
+        let stl = row(menu(), "ui-context-save-stl");
+        assert!(stl.enabled && matches!(stl.kind, Kind::Action(CtxAction::SaveAs(id, Format::Stl)) if id == ID));
+        let three_mf = row(menu(), "ui-context-save-3mf");
+        assert!(three_mf.enabled && matches!(three_mf.kind, Kind::Action(CtxAction::SaveAs(id, Format::ThreeMf)) if id == ID));
     }
 
     #[test]
