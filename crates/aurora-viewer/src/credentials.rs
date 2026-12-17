@@ -62,74 +62,19 @@ pub fn store_entries(grid: &str, username: &str) -> [(&'static str, String); 2] 
     [(SERVICE, account.clone()), (MFA_SERVICE, account)]
 }
 
+// Fail closed until an Android Keystore-backed credential store is implemented.
+// Do not read or write password hashes, remembered MFA or proxy secrets on disk.
 #[cfg(target_os = "android")]
 mod android_store {
-    use std::collections::BTreeMap;
-    use std::path::PathBuf;
-    use std::sync::Mutex;
-
-    static LOCK: Mutex<()> = Mutex::new(());
-
-    fn path() -> PathBuf {
-        crate::android::data_dir().join("config").join("credentials.json")
+    pub fn get(_service: &str, _grid: &str, _username: &str) -> Option<String> {
+        None
     }
 
-    fn key(service: &str, grid: &str, username: &str) -> String {
-        format!("{service}|{}", super::account(grid, username))
+    pub fn set(_service: &str, _grid: &str, _username: &str, _value: &str) -> bool {
+        false
     }
 
-    fn read_map() -> BTreeMap<String, String> {
-        let Ok(bytes) = std::fs::read(path()) else {
-            return BTreeMap::new();
-        };
-        serde_json::from_slice(&bytes).unwrap_or_default()
-    }
-
-    fn write_map(map: &BTreeMap<String, String>) -> bool {
-        let p = path();
-        if let Some(parent) = p.parent()
-            && std::fs::create_dir_all(parent).is_err()
-        {
-            return false;
-        }
-        let Ok(json) = serde_json::to_vec(map) else {
-            return false;
-        };
-        std::fs::write(&p, json).is_ok()
-    }
-
-    pub fn get(service: &str, grid: &str, username: &str) -> Option<String> {
-        if username.trim().is_empty() {
-            return None;
-        }
-        let _guard = LOCK.lock().ok()?;
-        read_map().remove(&key(service, grid, username))
-    }
-
-    pub fn set(service: &str, grid: &str, username: &str, value: &str) -> bool {
-        if username.trim().is_empty() {
-            return false;
-        }
-        let Ok(_guard) = LOCK.lock() else {
-            return false;
-        };
-        let mut map = read_map();
-        map.insert(key(service, grid, username), value.to_owned());
-        write_map(&map)
-    }
-
-    pub fn remove(service: &str, grid: &str, username: &str) {
-        if username.trim().is_empty() {
-            return;
-        }
-        let Ok(_guard) = LOCK.lock() else {
-            return;
-        };
-        let mut map = read_map();
-        if map.remove(&key(service, grid, username)).is_some() {
-            let _ = write_map(&map);
-        }
-    }
+    pub fn remove(_service: &str, _grid: &str, _username: &str) {}
 }
 
 #[cfg(not(target_os = "android"))]

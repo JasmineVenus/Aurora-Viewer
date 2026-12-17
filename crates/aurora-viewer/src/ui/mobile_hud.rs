@@ -10,7 +10,7 @@
 //!   toggle.
 //! - Mini-chat overlay: last 3 local chat lines in translucent pills (tap to
 //!   open full Chat sheet).
-//! - Compact horizontally scrollable bottom dock with 44dp touch targets.
+//! - Compact horizontally scrollable bottom dock with 48dp touch targets.
 
 use crate::theme::Palette;
 use crate::touch::{FormFactor, ResponsiveLayout};
@@ -20,7 +20,7 @@ use crate::ui::widgets;
 use egui::{Color32, CornerRadius, FontId, Id, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use std::collections::{BTreeMap, HashSet};
 
-const DOCK_BTN_SIZE: f32 = 44.0;
+const DOCK_BTN_SIZE: f32 = 48.0;
 const MINI_CHAT_MAX_LINES: usize = 3;
 
 /// Persistent state of the collapsible mobile HUD.
@@ -145,6 +145,7 @@ impl MobileHudState {
         }
         let usable = layout.usable_rect;
         let bar_h = top_bar_height(layout.form_factor);
+        let compact = matches!(layout.form_factor, FormFactor::CompactPortrait | FormFactor::CompactLandscape);
 
         // Cinema Mode (HUD collapsed): show only a single discreet restore button.
         if self.collapsed {
@@ -167,7 +168,7 @@ impl MobileHudState {
             .fixed_pos(Pos2::new(usable.left() + 8.0, usable.top() + 6.0))
             .show(ctx, |ui| {
                 let row_w = (usable.width() - 16.0).max(200.0);
-                let right_controls_w = 56.0 + bar_h + if info.voice_connected { bar_h + 6.0 } else { 0.0 } + 18.0;
+                let right_controls_w = if compact { 0.0 } else { 62.0 } + bar_h + if info.voice_connected { bar_h + 6.0 } else { 0.0 } + 18.0;
                 let menu_btn_w = main_menu_button_width(layout.form_factor, usable.width(), bar_h);
                 let pill_max_w = (row_w - menu_btn_w - right_controls_w - 12.0).clamp(96.0, 220.0);
                 ui.allocate_ui_with_layout(
@@ -208,7 +209,9 @@ impl MobileHudState {
                                     action.toggle_mic = true;
                                 }
                             }
-                            fps_badge(ui, p, info.fps, bar_h);
+                            if !compact {
+                                fps_badge(ui, p, info.fps, bar_h);
+                            }
                         });
                     },
                 );
@@ -225,7 +228,7 @@ impl MobileHudState {
 
         // Hide mini-chat and bottom dock while a phone sheet/drawer is open so
         // the active sheet owns the screen cleanly.
-        if widgets::mobile_container::has_active_sheet(ctx) {
+        if self.menu_open || widgets::mobile_container::has_active_sheet(ctx) {
             return action;
         }
 
@@ -263,8 +266,8 @@ impl MobileHudState {
         }
 
         // 3. Compact Scrollable Bottom Dock (centered pill bar; wider in landscape to show more icons).
-        let max_dock_w = if layout.form_factor == FormFactor::CompactPortrait {
-            460.0
+        let max_dock_w = if compact {
+            5.0 * DOCK_BTN_SIZE + 4.0 * 6.0 + 16.0
         } else {
             (usable.width() - 280.0).max(520.0)
         };
@@ -293,6 +296,15 @@ impl MobileHudState {
                             }
                             if dock_button(ui, p, "users-group", 0).clicked() {
                                 action.open_people = true;
+                            }
+                            if compact {
+                                if dock_button(ui, p, "map", 0).clicked() {
+                                    action.open_worldmap = true;
+                                }
+                                if dock_button(ui, p, "shirt-filled", 0).clicked() {
+                                    action.open_appearance = true;
+                                }
+                                return;
                             }
                             if dock_button(ui, p, "map-pin-filled", 0).clicked() {
                                 action.open_places = true;
@@ -396,8 +408,7 @@ fn fps_badge(ui: &mut egui::Ui, p: &Palette, fps: f32, height: f32) {
 /// Responsive top bar height in logical dp for each mobile/tablet size class.
 fn top_bar_height(form_factor: FormFactor) -> f32 {
     match form_factor {
-        FormFactor::CompactPortrait => 42.0,
-        FormFactor::CompactLandscape => 38.0,
+        FormFactor::CompactPortrait | FormFactor::CompactLandscape => 48.0,
         FormFactor::Medium | FormFactor::Expanded => 40.0,
     }
 }

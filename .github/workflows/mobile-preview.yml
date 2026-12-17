@@ -1,0 +1,73 @@
+name: Mobile-first Android APK
+on:
+  push:
+    branches: [mobile-first]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mobile-preview-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_BUILD_JOBS: 2
+  CARGO_TERM_COLOR: never
+  AURORA_BRAND_CONFIG: packaging/android/mobile-brand.json
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Prepare Android toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          ndk="$(find "$sdk/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          test -d "$ndk"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ndk" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          rustup target add aarch64-linux-android
+          cargo install cargo-ndk --locked
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Compile the actual viewer library
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p android-logs
+          cargo ndk -t arm64-v8a --platform 26 -o packaging/android/app/src/main/jniLibs build --lib -p aurora-viewer --profile mobile --locked 2>&1 | tee android-logs/native.log
+          dir=packaging/android/app/src/main/jniLibs/arm64-v8a
+          test -s "$dir/libaurora_viewer.so"
+          tools="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
+          cp "$tools/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$dir/"
+          "$tools/bin/llvm-strip" --strip-unneeded "$dir/libaurora_viewer.so"
+      - name: Assemble isolated preview APK (no Firebase)
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x packaging/android/gradlew
+          ./packaging/android/gradlew -p packaging/android assembleFossDebug -Pfoss=true --no-daemon 2>&1 | tee android-logs/gradle.log
+          apk=packaging/android/app/build/outputs/apk/foss/debug/app-foss-debug.apk
+          test -s "$apk"
+          "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+          unzip -l "$apk" | grep 'lib/arm64-v8a/libaurora_viewer.so'
+          mkdir -p dist
+          cp "$apk" dist/aurora-mobile-preview-arm64.apk
+          (cd dist && sha256sum aurora-mobile-preview-arm64.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: aurora-mobile-preview-arm64
+          path: dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile-build-diagnostics
+          path: android-logs/
+          if-no-files-found: ignore

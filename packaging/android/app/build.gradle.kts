@@ -38,15 +38,6 @@ val brandPackage: String = gradlePackage
 val isFossBuild: Boolean = providers.gradleProperty("foss").orNull?.equals("true", ignoreCase = true) == true
     || gradle.startParameter.taskNames.any { it.contains("Foss", ignoreCase = true) }
 
-val hasGoogleServices: Boolean = file("google-services.json").takeIf { it.isFile }
-    ?.readText()
-    ?.contains("\"$brandPackage\"") == true
-val enableGoogleServices: Boolean = !isFossBuild && hasGoogleServices
-if (enableGoogleServices) {
-    apply(plugin = "com.google.gms.google-services")
-    apply(plugin = "com.google.firebase.crashlytics")
-}
-
 @Suppress("UNCHECKED_CAST")
 val brandIcons: Map<String, Any?> = (brandMap["icons"] as? Map<String, Any?>) ?: emptyMap()
 val brandAndroidResDir: File? = (brandIcons["android_res_dir"] as? String)
@@ -155,26 +146,7 @@ android {
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
-            if (enableGoogleServices) {
-                extensions.findByName("firebaseCrashlytics")?.let { ext ->
-                    val unstrippedDir = file("build/unstripped-jniLibs").takeIf { it.isDirectory }
-                        ?: file("src/main/jniLibs")
-                    ext.javaClass.methods
-                        .firstOrNull { it.name == "setNativeSymbolUploadEnabled" && it.parameterCount == 1 }
-                        ?.invoke(ext, true)
-                        ?: ext.javaClass.methods
-                            .firstOrNull { it.name == "getNativeSymbolUploadEnabled" && it.parameterCount == 0 }
-                            ?.invoke(ext)
-                            ?.let { prop ->
-                                prop.javaClass.methods
-                                    .firstOrNull { it.name == "set" && it.parameterCount == 1 }
-                                    ?.invoke(prop, true)
-                            }
-                    ext.javaClass.methods
-                        .firstOrNull { it.name == "setUnstrippedNativeLibsDir" && it.parameterCount == 1 }
-                        ?.invoke(ext, unstrippedDir)
-                }
-            }
+
         }
     }
 
@@ -191,9 +163,4 @@ android {
 dependencies {
     implementation("org.rustls:rustls-platform-verifier:0.2.0")
     implementation("org.jetbrains.kotlin:kotlin-stdlib:2.1.0")
-    if (enableGoogleServices) {
-        add("playImplementation", platform("com.google.firebase:firebase-bom:33.10.0"))
-        add("playImplementation", "com.google.firebase:firebase-crashlytics")
-        add("playImplementation", "com.google.firebase:firebase-crashlytics-ndk")
-    }
 }

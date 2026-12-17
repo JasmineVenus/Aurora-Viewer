@@ -121,6 +121,7 @@ pub fn content(
                     &mut form.password,
                     Some(&mut form.show_password),
                 );
+                #[cfg(not(target_os = "android"))]
                 widgets::switch_labeled(
                     ui,
                     p,
@@ -128,6 +129,11 @@ pub fn content(
                     aurora_i18n::tr!("ui-login-remember-password"),
                 )
                 .on_hover_text(super::remember_password_hint());
+                #[cfg(target_os = "android")]
+                {
+                    settings.remember_password = false;
+                    ui.label(RichText::new("Password saving is disabled in this preview.").size(11.0).color(p.muted));
+                }
                 Some(response)
             } else {
                 None
@@ -145,7 +151,12 @@ pub fn content(
                     &mut form.mfa_token,
                     None,
                 );
+                #[cfg(not(target_os = "android"))]
                 widgets::checkbox(ui, p, &mut form.remember_mfa, aurora_i18n::tr!("login-accounts-remember-mfa"));
+                #[cfg(target_os = "android")]
+                {
+                    form.remember_mfa = false;
+                }
                 ui.label(RichText::new(aurora_i18n::tr!("login-accounts-mfa-once")).size(11.0).color(p.muted));
                 Some(response)
             } else {

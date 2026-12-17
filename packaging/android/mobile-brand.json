@@ -1,0 +1,17 @@
+{
+  "app_name": "Aurora Mobile Preview",
+  "android_package": "io.github.jasminevenus.auroramobile",
+  "modified_notice": "Independent Android preview based on Aurora Viewer and the OLIViewer fork. Not endorsed by either project.",
+  "third_party_notice": "Third-party viewer; not provided or supported by Linden Lab.",
+  "links": {
+    "github": "https://github.com/JasmineVenus/Aurora-Viewer",
+    "new_issue": "https://github.com/JasmineVenus/Aurora-Viewer/issues/new",
+    "wiki": "",
+    "discord": "",
+    "website": "",
+    "privacy_policy": "",
+    "news_feed": "",
+    "raw_files": "https://raw.githubusercontent.com/JasmineVenus/Aurora-Viewer/"
+  },
+  "default_grids": []
+}

@@ -84,6 +84,14 @@ debug = "line-tables-only"
 lto = "thin"
 codegen-units = 16
 
+# Android preview: optimised code without expensive whole-program LTO.
+[profile.mobile]
+inherits = "release"
+opt-level = 1
+lto = false
+debug = false
+codegen-units = 32
+
 # Shared lints: every crate opts in with `[lints] workspace = true`.
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "warn"
