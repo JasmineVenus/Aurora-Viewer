@@ -14696,12 +14696,16 @@ impl Backend {
             }
             if crate::frame_gen::mode().is_none() {
                 // (with TAA or FSR: DLSS has its own frame generation)
+                #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
+                let vr_engaged = self.vr.state().engaged();
+                #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+                let vr_engaged = false;
                 let wanted = self.settings.fsr_fg
                     && self.fg_allowed
                     && self.taa.as_ref().is_some_and(|t| t.dlss.is_none())
                     && !external_output
                     && !self.external
-                    && !self.vr.state().engaged()
+                    && !vr_engaged
                     && !surface.minimised
                     && crate::frame_gen::resize_settled(self.frame_gen_resized, std::time::Instant::now());
                 // and not while video memory is full: it gives its own back
