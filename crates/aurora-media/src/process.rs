@@ -193,6 +193,12 @@ impl PluginProcess {
 
     /// Bind the listening socket and launch `launcher` (SLPlugin) with
     /// `launcher_args`, in `plugin_dir`, with `env` added to its environment.
+    #[cfg(target_os = "android")]
+    pub fn launch(_launcher: &Path, _plugin_dir: &Path, _plugin_file: &Path, _env: &[(String, String)]) -> std::io::Result<PluginProcess> {
+        Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "Desktop media plugins are not supported on Android"))
+    }
+
+    #[cfg(not(target_os = "android"))]
     pub fn launch(launcher: &Path, plugin_dir: &Path, plugin_file: &Path, env: &[(String, String)]) -> std::io::Result<PluginProcess> {
         let listener = TcpListener::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0))?;
         listener.set_nonblocking(true)?;
@@ -812,6 +818,12 @@ impl PluginPaths {
     /// `std::path::absolute`, not `canonicalize`, so that Windows paths keep
     /// no `\\?\` prefix and links stay as the user chose them. A folder that
     /// cannot be made absolute (current folder deleted) is skipped.
+    #[cfg(target_os = "android")]
+    pub fn discover(_explicit: Option<&Path>, _pack: Option<&Path>) -> Option<PluginPaths> {
+        None
+    }
+
+    #[cfg(not(target_os = "android"))]
     pub fn discover(explicit: Option<&Path>, pack: Option<&Path>) -> Option<PluginPaths> {
         let own = std::env::current_exe().ok();
         let own = own.as_deref().and_then(Path::parent);

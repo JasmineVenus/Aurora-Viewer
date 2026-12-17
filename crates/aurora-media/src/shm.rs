@@ -30,18 +30,18 @@ use std::sync::atomic::{AtomicU32, Ordering};
 static SEGMENT_NUMBER: AtomicU32 = AtomicU32::new(0);
 
 /// Names tried before giving up when the chosen one already exists.
-#[cfg(any(unix, test))]
+#[cfg(any(all(unix, not(target_os = "android")), test))]
 const MAX_NAME_ATTEMPTS: u32 = 8;
 
 /// The name of a segment: the process id and 64 random bits. At most
 /// 3 + 10 + 1 + 16 = 30 characters, under the 31 of macOS.
-#[cfg(any(unix, test))]
+#[cfg(any(all(unix, not(target_os = "android")), test))]
 fn segment_name(pid: u32, random: [u8; 8]) -> String {
     format!("/LL{pid}_{:016x}", u64::from_le_bytes(random))
 }
 
 /// What one try at creating an object gave.
-#[cfg(any(unix, test))]
+#[cfg(any(all(unix, not(target_os = "android")), test))]
 enum Attempt<T> {
     Created(T),
     /// The name is taken (`EEXIST`): somebody else's object, left alone.
@@ -51,7 +51,7 @@ enum Attempt<T> {
 
 /// Creates the object under a fresh name, again with another name while the
 /// chosen one exists, at most `MAX_NAME_ATTEMPTS` times.
-#[cfg(any(unix, test))]
+#[cfg(any(all(unix, not(target_os = "android")), test))]
 fn create_exclusive<T>(
     mut random_name: impl FnMut() -> Option<String>,
     mut attempt: impl FnMut(&str) -> Attempt<T>,
@@ -72,7 +72,7 @@ fn create_exclusive<T>(
 /// is what we made: a regular object (or one with no type bits, which some
 /// systems report for POSIX shared memory), owned by our effective user, with
 /// exactly the mode asked for and empty. Anything else is somebody else's.
-#[cfg(any(unix, test))]
+#[cfg(any(all(unix, not(target_os = "android")), test))]
 fn fresh_object_is_ours(st_mode: u32, owner: u32, euid: u32, size: u64) -> bool {
     const S_IFMT: u32 = 0o170_000;
     const S_IFREG: u32 = 0o100_000;
@@ -85,7 +85,7 @@ pub struct SharedMemory {
     size: usize,
     #[cfg(windows)]
     handle: windows_sys::Win32::Foundation::HANDLE,
-    #[cfg(unix)]
+    #[cfg(all(unix, not(target_os = "android")))]
     // closed after the unmapping, when the segment drops
     _file: std::fs::File,
     addr: *mut u8,
@@ -131,7 +131,7 @@ impl SharedMemory {
         }
     }
 
-    #[cfg(unix)]
+    #[cfg(all(unix, not(target_os = "android")))]
     pub fn create(size: usize) -> Option<SharedMemory> {
         use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
         use std::os::unix::fs::MetadataExt;
@@ -214,8 +214,9 @@ impl SharedMemory {
         })
     }
 
-    #[cfg(not(any(windows, unix)))]
+    #[cfg(any(target_os = "android", not(any(windows, unix))))]
     pub fn create(_size: usize) -> Option<SharedMemory> {
+        log::warn!("media: named shared memory is not supported on this platform");
         None
     }
 
@@ -248,7 +249,7 @@ impl Drop for SharedMemory {
         // SAFETY: addr / size are the mapping made in `create`; the name is
         // usually unlinked by the plugin already (an error is then expected).
         // The descriptor closes with `_file`.
-        #[cfg(unix)]
+        #[cfg(all(unix, not(target_os = "android")))]
         unsafe {
             libc::munmap(self.addr as *mut libc::c_void, self.size);
             if let Ok(cname) = std::ffi::CString::new(self.name.clone()) {
@@ -258,7 +259,7 @@ impl Drop for SharedMemory {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, unix, not(target_os = "android")))]
 mod tests {
     use super::*;
 
