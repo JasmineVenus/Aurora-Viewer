@@ -30,11 +30,28 @@ jobs:
           test -d "$ndk"
           echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ndk" >> "$GITHUB_ENV"
-          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          mkdir -p android-logs
+          if [[ ! -f "$sdk/platforms/android-36/android.jar" || ! -x "$sdk/build-tools/36.0.0/apksigner" ]]; then
+            manager="$(command -v sdkmanager || true)"
+            if [[ -z "$manager" ]]; then
+              manager="$(find "$sdk/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+            fi
+            if [[ -z "$manager" || ! -x "$manager" ]]; then
+              echo "::error::Android SDK command-line tools are missing from the runner."
+              ls -la "$sdk"
+              exit 1
+            fi
+            (yes || true) | "$manager" --sdk_root="$sdk" --licenses
+            "$manager" --sdk_root="$sdk" "platforms;android-36" "build-tools;36.0.0" 2>&1 | tee android-logs/sdk.log
+          fi
+          test -f "$sdk/platforms/android-36/android.jar"
+          test -x "$sdk/build-tools/36.0.0/apksigner"
           rustup target add aarch64-linux-android
-          cargo install cargo-ndk --locked
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          cargo install cargo-ndk --version 4.1.2 --locked
       - name: Compile the actual viewer library
         shell: bash
         run: |
