@@ -1,0 +1,85 @@
+name: Android ARM64 compatibility
+on:
+  push:
+    branches: [android-port]
+    paths:
+      - '.github/workflows/android-compat.yml'
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-compat-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compatibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Set up Android NDK and Rust
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install --profile minimal --no-self-update
+          rustup target add aarch64-linux-android
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$sdk"
+          ndk="${ANDROID_NDK_LATEST_HOME:-}"
+          if [ ! -d "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin" ]; then
+            sdkmanager --install "ndk;27.2.12479018"
+            ndk="$sdk/ndk/27.2.12479018"
+          fi
+          bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          test -x "$bin/aarch64-linux-android29-clang"
+          {
+            echo "ANDROID_NDK_HOME=$ndk"
+            echo "ANDROID_NDK_ROOT=$ndk"
+            echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$bin/aarch64-linux-android29-clang"
+            echo "CC_aarch64_linux_android=$bin/aarch64-linux-android29-clang"
+            echo "CXX_aarch64_linux_android=$bin/aarch64-linux-android29-clang++"
+            echo "AR_aarch64_linux_android=$bin/llvm-ar"
+          } >> "$GITHUB_ENV"
+          rustc --version
+          cat "$ndk/source.properties"
+      - name: Check networking and renderer
+        id: core
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p android-logs
+          cargo check --locked --target aarch64-linux-android -p aurora-net -p aurora-render --profile ci 2>&1 | tee android-logs/core.txt
+      - name: Check viewer with Android activity backend
+        id: viewer
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p android-logs
+          cargo check --locked --target aarch64-linux-android -p aurora-viewer --features winit/android-native-activity --profile ci 2>&1 | tee android-logs/viewer.txt
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-arm64-diagnostics
+          path: android-logs/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Report compatibility result
+        if: always()
+        shell: bash
+        run: |
+          echo "Core: ${{ steps.core.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Viewer: ${{ steps.viewer.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          test "${{ steps.core.outcome }}" = success
+          test "${{ steps.viewer.outcome }}" = success
