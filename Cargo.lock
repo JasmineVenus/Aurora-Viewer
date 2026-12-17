@@ -567,6 +567,14 @@ name = "aurora-build-gate"
 version = "0.1.0"
 
 [[package]]
+name = "aurora-dialog"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "rfd",
+]
+
+[[package]]
 name = "aurora-editor-sync"
 version = "0.1.0"
 dependencies = [
@@ -614,6 +622,7 @@ dependencies = [
 name = "aurora-media"
 version = "0.1.0"
 dependencies = [
+ "aurora-dialog",
  "aurora-llsd",
  "env_logger",
  "getrandom 0.3.4",
@@ -621,7 +630,6 @@ dependencies = [
  "libc",
  "log",
  "pulseaudio",
- "rfd",
  "windows-sys 0.61.2",
 ]
 
@@ -755,6 +763,7 @@ dependencies = [
  "async-io",
  "aurora-assets",
  "aurora-audio",
+ "aurora-dialog",
  "aurora-editor-sync",
  "aurora-i18n",
  "aurora-llsd",
@@ -810,7 +819,6 @@ dependencies = [
  "regex",
  "reqwest",
  "resvg",
- "rfd",
  "ron",
  "roxmltree",
  "scraper",
