@@ -1765,6 +1765,9 @@ impl BuildTool {
     /// the Aurora style the main window for Edit, the tool's own window
     /// for the others (tool_windows.rs); the Legacy style's single window.
     pub fn open_build(&mut self, tool: Tool) {
+        if crate::touch::FormFactor::is_touch_device() && (tool != Tool::Edit || self.selection.is_empty()) {
+            return;
+        }
         self.open = true;
         // a right-click selection becomes the build selection
         self.menu_selection = false;

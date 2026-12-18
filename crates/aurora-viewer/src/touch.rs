@@ -352,6 +352,11 @@ impl TouchNav {
                     moved: false,
                     long_pressed: false,
                 });
+                // A second finger makes this a multi-touch gesture, even
+                // when only one finger moves or both lift immediately.
+                if self.fingers.len() > 1 {
+                    for finger in &mut self.fingers { finger.moved = true; }
+                }
             }
             winit::event::TouchPhase::Moved => {
                 if self.fingers.len() >= 2 {
@@ -377,7 +382,7 @@ impl TouchNav {
             winit::event::TouchPhase::Ended => {
                 if let Some(idx) = self.fingers.iter().position(|f| f.id == id) {
                     let f = self.fingers.remove(idx);
-                    if self.fingers.is_empty() && !f.moved && !f.long_pressed && now.saturating_duration_since(f.started_at) <= TAP_MAX_AGE
+                    if self.fingers.is_empty() && !f.moved && !f.long_pressed && distance(f.start, pos) <= TAP_MAX_MOVE_DP && now.saturating_duration_since(f.started_at) <= TAP_MAX_AGE
                     {
                         out.tap = Some(pos);
                     }
@@ -600,6 +605,16 @@ mod tests {
         nav.on_touch(TouchPhase::Started, 3, [50.0, 50.0], t0);
         let drag = nav.on_touch(TouchPhase::Moved, 3, [80.0, 60.0], t0 + Duration::from_millis(40));
         assert_eq!(drag.orbit, [30.0, 10.0]);
+    }
+
+    #[test]
+    fn lifting_two_fingers_never_creates_a_tap() {
+        let mut nav = TouchNav::default();
+        let now = Instant::now();
+        nav.on_touch(TouchPhase::Started, 1, [10.0, 20.0], now);
+        nav.on_touch(TouchPhase::Started, 2, [50.0, 20.0], now);
+        assert_eq!(nav.on_touch(TouchPhase::Ended, 2, [50.0, 20.0], now).tap, None);
+        assert_eq!(nav.on_touch(TouchPhase::Ended, 1, [10.0, 20.0], now).tap, None);
     }
 
     #[test]

@@ -511,6 +511,12 @@ pub fn show(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut Wo
         (true, true)
     };
     let can_transfer = owner.0 & perm::TRANSFER != 0;
+    if crate::touch::FormFactor::is_touch_device() {
+        name_description_fields(ui, p, tool, world, &name_props, name_modify);
+        ui.separator();
+        ownership_permissions(ui, p, tool, world, &props, can_manipulate, can_sell);
+        return;
+    }
     if !permissions {
         name_description_fields(ui, p, tool, world, &name_props, name_modify);
         ui.add_space(4.0);
@@ -919,7 +925,10 @@ fn permission_check(
 }
 
 fn permission_row(ui: &mut egui::Ui, p: &Palette, caption: &str, body: impl FnOnce(&mut egui::Ui)) {
-    if super::legacy::active(ui) {
+    if crate::touch::FormFactor::is_touch_device() {
+        label(ui, p, caption);
+        ui.horizontal_wrapped(body);
+    } else if super::legacy::active(ui) {
         label(ui, p, caption);
         ui.horizontal(|ui| {
             ui.add_space(12.0);

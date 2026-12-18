@@ -49,6 +49,22 @@ fn resolve_level<'a>(root: &'a [Entry], path: &mut Vec<usize>, default_title: &s
     (current, title)
 }
 
+fn restrict_build_entries(entries: &mut Vec<Entry>) {
+    use super::CtxAction;
+    entries.retain_mut(|entry| match &mut entry.kind {
+        Kind::Action(CtxAction::Build | CtxAction::EditTerrain | CtxAction::EditPbr(_) | CtxAction::EditLinkedParts(_) | CtxAction::Link(_) | CtxAction::Unlink(_)) => false,
+        Kind::Action(CtxAction::Edit(_) | CtxAction::EditAttachment(_)) => {
+            entry.label = "Object properties".into();
+            true
+        }
+        Kind::Submenu(items) => {
+            restrict_build_entries(items);
+            items.iter().any(|e| !matches!(e.kind, Kind::Separator))
+        }
+        _ => true,
+    });
+}
+
 fn target_title(target: &Target) -> &'static str {
     match target {
         Target::Ground => "Ground",
@@ -63,7 +79,9 @@ fn target_title(target: &Target) -> &'static str {
 /// desktop hover-sound tracking.
 pub(super) fn show(ctx: &egui::Context, p: &Palette, menu: &mut ContextMenu, entries: &[Entry], open: &mut bool) -> Option<usize> {
     let layout = ResponsiveLayout::from_ctx(ctx);
-    let (level, title) = resolve_level(entries, &mut menu.pie_path, target_title(&menu.target));
+    let mut entries = entries.to_vec();
+    restrict_build_entries(&mut entries);
+    let (level, title) = resolve_level(&entries, &mut menu.pie_path, target_title(&menu.target));
     let visible_count = level
         .iter()
         .filter(|e| !matches!(e.kind, Kind::Separator | Kind::Unavailable))

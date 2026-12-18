@@ -79,6 +79,15 @@ impl Scene {
     }
 
     fn build_huds_in(&mut self, world: &World, size: [u32; 2], visible: bool, model: impl Fn(u32) -> Option<Mat4>, face_sort: bool) {
+        self.build_huds_filtered(world, size, visible, model, face_sort, None);
+    }
+
+    /// Presentation-only filter by the focused attachment's rezzed root ID.
+    pub fn build_huds_focused(&mut self, world: &World, size: [u32; 2], visible: bool, model: impl Fn(u32) -> Option<Mat4>, focus: Option<uuid::Uuid>) {
+        self.build_huds_filtered(world, size, visible, model, blend_order::face_sort_enabled(), focus);
+    }
+
+    fn build_huds_filtered(&mut self, world: &World, size: [u32; 2], visible: bool, model: impl Fn(u32) -> Option<Mat4>, face_sort: bool, focus: Option<uuid::Uuid>) {
         self.lists.selection_occlusion = self.selection_occlusion;
         self.lists.hud_view = None;
         self.lists.hud_opaque.clear();
@@ -116,6 +125,11 @@ impl Scene {
             // (the bridge being set up is worn on a HUD point: neither drawn,
             // nor counted in the view, nor picked)
             if !g.hud || g.owner_avatar != Some(own) || g.geom.is_none() || world.concealed(idx) {
+                continue;
+            }
+            if let Some(id) = focus
+                && world.hud_root(idx).and_then(|root| world.objects.get(root)).is_none_or(|o| o.full_id != id)
+            {
                 continue;
             }
             self.hud_own.push(idx);
@@ -195,7 +209,11 @@ impl Scene {
             }
         }
         if min_x.is_finite() && max_x.is_finite() {
-            self.lists.hud_view = Some(world.hud_view(size, min_x, max_x));
+            let normal = world.hud_view(size, min_x, max_x);
+            self.lists.hud_view = Some(focus
+                .and_then(|id| world.objects.index_of_uuid(&id))
+                .and_then(|root| self.hud_rect(world, root, normal))
+                .map_or(normal, |bounds| fit_focused_hud(normal, bounds)));
         }
         blend.sort_by(|a, b| {
             let depth = b.0.total_cmp(&a.0);
@@ -270,7 +288,8 @@ impl Scene {
         // index order: not a pass over every object of the region at each
         // frame the cursor is over the world (AURORA_HOVER_LEGACY: that
         // pass, to compare).
-        let legacy = self.hover.legacy();
+        // Mobile uses the exact rendered list, including any HUD focus filter.
+        let legacy = self.hover.legacy() && !crate::touch::FormFactor::is_touch_device();
         let every = if legacy { 0..self.gpu.len() } else { 0..0 };
         for idx in self.hud_own.iter().copied().filter(|_| !legacy).chain(every) {
             let (Some(g), Some(o)) = (self.gpu.get(idx), world.objects.get(idx)) else {
@@ -311,9 +330,40 @@ impl Scene {
     }
 }
 
+/// Fit the complete linkset into the viewport with space for the focus header.
+fn fit_focused_hud(mut view: HudView, bounds: [f32; 4]) -> HudView {
+    let w = (bounds[2] - bounds[0]).max(1.0);
+    let h = (bounds[3] - bounds[1]).max(1.0);
+    let scale = (view.width * 0.88 / w).min(view.height * 0.70 / h).clamp(0.05, 8.0);
+    let center = view.pixel(Vec3::ZERO);
+    let target = [view.width * 0.5, view.height * 0.56];
+    let old = [(bounds[0] + bounds[2]) * 0.5, (bounds[1] + bounds[3]) * 0.5];
+    let dx = target[0] - (center[0] + (old[0] - center[0]) * scale);
+    let dy = target[1] - (center[1] + (old[1] - center[1]) * scale);
+    view.zoom *= scale;
+    view.area[0] += dx;
+    view.area[2] += dx;
+    view.area[1] += dy;
+    view.area[3] += dy;
+    view
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn focused_projection_keeps_center_and_touch_ray_aligned() {
+        let normal = HudView::new([400, 800], 1.0, -1.0, 1.0);
+        let center = Vec3::new(0.0, 0.13, -0.20);
+        let [x, y] = normal.pixel(center);
+        let fitted = fit_focused_hud(normal, [x - 40.0, y - 30.0, x + 40.0, y + 30.0]);
+        let [px, py] = fitted.pixel(center);
+        assert!((px - 200.0).abs() < 0.01 && (py - 448.0).abs() < 0.01);
+        let (origin, direction) = fitted.ray(px, py);
+        assert!((origin.y - center.y).abs() < 0.001 && (origin.z - center.z).abs() < 0.001);
+        assert_eq!(direction, Vec3::X);
+    }
 
     fn layered_hud() -> (World, Scene, usize) {
         let (world, mut scene, idx, _) = crate::scene::picking::tests::scene_with_two_objects();

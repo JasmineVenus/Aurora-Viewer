@@ -6574,6 +6574,14 @@ impl App {
         self.left_down = true;
         self.world_mouse_walk_pending = false;
         self.own_plate_click = None;
+        if self.mobile_hud.hud_picker_open { return; }
+        if let Some(id) = self.mobile_hud.focused_hud
+            && self.scene.hud_click_pick(&self.world, self.cursor_pos)
+                .and_then(|(idx, _, _)| self.world.hud_root(idx))
+                .and_then(|root| self.world.objects.get(root))
+                .is_none_or(|o| o.full_id != id) {
+            return;
+        }
         if self.hud_drag_requested()
             && self.huds_shown()
             && let Some(idx) = self.scene.hud_move_pick(&self.world, self.cursor_pos)
@@ -6627,6 +6635,9 @@ impl App {
             return;
         }
         // the click combo counts the press once, not again with the depth
+        if self.mobile_hud.focused_hud.is_some() || self.mobile_hud.hud_picker_open {
+            return;
+        }
         if !self.clicks.replaying() && self.plate_combo_press() {
             return;
         }
@@ -9642,6 +9653,9 @@ impl App {
     }
 
     fn build_mouse_down(&mut self) -> bool {
+        if crate::touch::FormFactor::is_touch_device() && self.build.open {
+            return true;
+        }
         if self.texture_pipette() {
             self.left_down = true;
             self.sample_texture();
@@ -9972,6 +9986,26 @@ impl App {
         }
         let scale = self.gfx.as_ref().map_or(1.0, |g| g.window.scale_factor() as f32).max(0.5);
         let pos = [touch.location.x as f32 / scale, touch.location.y as f32 / scale];
+        if self.mobile_hud.hud_picker_open || (crate::touch::FormFactor::is_touch_device() && self.build.open) {
+            self.touch_nav.clear();
+            self.touch_pad.clear();
+            return;
+        }
+        if self.mobile_hud.focused_hud.is_some() {
+            self.touch_pad.clear();
+            let action = self.touch_nav.on_touch(touch.phase, touch.id, pos, Instant::now());
+            if let Some(tap) = action.tap {
+                let cursor = (tap[0] * scale, tap[1] * scale);
+                if let Some((idx, _, _)) = self.scene.hud_click_pick(&self.world, cursor)
+                    && self.world.hud_root(idx).and_then(|root| self.world.objects.get(root)).is_some_and(|o| Some(o.full_id) == self.mobile_hud.focused_hud)
+                {
+                    self.cursor_pos = cursor;
+                    self.mouse_input(MouseButton::Left, true, false);
+                    self.mouse_input(MouseButton::Left, false, false);
+                }
+            }
+            return;
+        }
         if crate::touch::FormFactor::is_touch_device() {
             let usable = ui::layout::usable_rect(&self.egui_ctx);
             let claimed = self.touch_pad.handle_touch(touch.phase, touch.id, pos, usable);
@@ -10759,7 +10793,7 @@ impl App {
         i.strafe_right |= held(Action::StrafeRight);
         i.up |= held(Action::Up);
         i.down |= held(Action::Down);
-        if crate::touch::FormFactor::is_touch_device() && !typing {
+        if crate::touch::FormFactor::is_touch_device() && !typing && self.mobile_hud.focused_hud.is_none() && !self.mobile_hud.hud_picker_open && !self.build.open {
             self.touch_pad.apply_to_move_input(&mut i);
         }
         if matches!(
@@ -12656,10 +12690,12 @@ impl App {
         {
             let has_sheet = ui::widgets::mobile_container::has_active_sheet(&self.egui_ctx);
             crate::android::set_back_consumed(
-                self.mobile_hud.menu_open || self.mobile_vr.enabled || self.camera.mouselook() || has_sheet,
+                self.mobile_hud.menu_open || self.mobile_hud.hud_picker_open || self.mobile_hud.focused_hud.is_some() || self.mobile_vr.enabled || self.camera.mouselook() || has_sheet,
             );
             if crate::android::take_back_pressed() {
                 if self.mobile_hud.handle_back() {
+                    self.touch_nav.clear();
+                    self.touch_pad.clear();
                 } else if has_sheet {
                     ui::widgets::mobile_container::request_close_active(&self.egui_ctx);
                 } else if self.mobile_vr.enabled {
@@ -13889,9 +13925,9 @@ impl App {
             self.build.mesh_physics.apply(&mut self.scene.meshes);
             let huds_shown = self.huds_shown();
             self.scene
-                .build_huds(&self.world, [hud_size.width, hud_size.height], huds_shown, |id| {
+                .build_huds_focused(&self.world, [hud_size.width, hud_size.height], huds_shown, |id| {
                     gfx.renderer.records.get(id).map(|r| Mat4::from_cols_array_2d(&r.model))
-                });
+                }, self.mobile_hud.focused_hud);
             self.frame_profile.lap(Lap::Lists);
             if self.demo && std::env::var_os("AURORA_DEMO_ANIMESH").is_some() && self.frame_count.is_multiple_of(120) {
                 self.scene.log_demo_animesh(&self.world);
@@ -18578,6 +18614,10 @@ impl App {
                 ui::widgets::open_floater(&self.egui_ctx, "portals", &mut self.portal_ui.open);
             }
             BarAction::Build(t) | BarAction::BuildButton(t) => {
+                if crate::touch::FormFactor::is_touch_device() {
+                    self.world.system_message("Long-press an object to rename it, edit permissions, open it or take it.");
+                    return;
+                }
                 let button = matches!(a.bar, BarAction::BuildButton(_));
                 let mode = match t {
                     1 => Some(crate::build::Tool::Edit),
@@ -20395,7 +20435,7 @@ impl App {
         let sit_locked = !self.world.rlva_allows_command(&NetCommand::OneShotControl(sit), uuid::Uuid::nil());
         ui.ctx()
             .data_mut(|data| data.insert_temp(ui::bars::rlva_sit_locked_id(), sit_locked));
-        let build_locked = !self.build.open && !self.world.rlva_can_build();
+        let build_locked = crate::touch::FormFactor::is_touch_device() || (!self.build.open && !self.world.rlva_can_build());
         ui.ctx()
             .data_mut(|data| data.insert_temp(ui::bars::rlva_build_locked_id(), build_locked));
         // the Fly button and menu entry: `toggle_fly`'s own answer on the
@@ -20411,6 +20451,7 @@ impl App {
         let mut a = UiActions::default();
         let p = self.palette;
         let ctx = ui.ctx().clone();
+        let mobile_focus_active = crate::touch::FormFactor::is_touch_device() && self.in_world() && self.show_mobile_hud_focus(&ctx, &p);
         ui::inventory::view::set_picker_sort(&ctx, self.settings.inventory.sort);
         // a list's A–Z switch last frame, saved before it is published again
         if let Some(by_name) = ui::environment::take_lists_by_name_change(&ctx) {
@@ -20985,7 +21026,7 @@ impl App {
                     ui::portals::labels(&ctx, &p, &self.world, projector);
                     self.director_world(&ctx, &p, projector);
                 }
-                if !bare {
+                if !bare && !crate::touch::FormFactor::is_touch_device() {
                     self.build.draw_world_guides(
                         &ctx,
                         &p,
@@ -21938,7 +21979,7 @@ impl App {
                 if !matches!(bar2, BarAction::None) {
                     a.bar = bar2;
                 }
-                if crate::touch::FormFactor::is_touch_device() {
+                if crate::touch::FormFactor::is_touch_device() && !mobile_focus_active {
                     let pad = self.touch_pad.show(
                         ui.ctx(),
                         &p,
@@ -22044,10 +22085,10 @@ impl App {
                         ));
                         crate::build::ui::shortcuts(&ctx, &mut self.build, &mut self.world, &mut self.settings.build);
                     }
-                    self.build
-                        .draw_overlay(&ctx, &self.palette, &self.world, &self.settings.build, mods);
-                    self.build
-                        .draw_probe_volumes(&ctx, &self.palette, &self.world, &self.settings.build);
+                    if !crate::touch::FormFactor::is_touch_device() {
+                        self.build.draw_overlay(&ctx, &self.palette, &self.world, &self.settings.build, mods);
+                        self.build.draw_probe_volumes(&ctx, &self.palette, &self.world, &self.settings.build);
+                    }
                     // (read before `env` borrows the media)
                     let pipette_press = self.left_down && (self.texture_pipette() || self.color_pipette());
                     let mut env = crate::build::ui::Env {
@@ -29078,6 +29119,7 @@ impl ApplicationHandler for App {
                 g.window.request_redraw();
             }
         } else if let Some(pos) = self.touch_nav.poll_long_press(Instant::now())
+            && self.mobile_hud.focused_hud.is_none() && !self.mobile_hud.hud_picker_open && !self.build.open
             && !self.exit_prompt.open
             && self.in_world()
         {

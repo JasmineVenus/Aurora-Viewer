@@ -451,6 +451,9 @@ fn press_takes_build_field_focus(ctx: &egui::Context) {
 /// Build shortcuts (menu_viewer.xml): Ctrl+B, Ctrl+1..5, delete, duplicate,
 /// link, edit linked parts, grid, undo...
 pub fn shortcuts(ctx: &egui::Context, tool: &mut BuildTool, world: &mut World, s: &mut BuildSettings) {
+    if crate::touch::FormFactor::is_touch_device() {
+        return;
+    }
     // egui drops a text field's focus on Escape before this pass starts, so
     // remember whether one had the keyboard on the previous pass: that
     // Escape is the field's (LLLineEditor reverts the typed text), not the
@@ -554,6 +557,36 @@ pub fn show(
     mods: super::Mods,
     env: &mut Env,
 ) -> bool {
+    if crate::touch::FormFactor::is_touch_device() {
+        if !tool.open { return false; }
+        // The phone inspector has no spatial editing tools, secondary
+        // desktop windows, face selection, or transform controls.
+        if tool.tool != Tool::Edit || tool.selection.is_empty() {
+            tool.close(world, s);
+            return false;
+        }
+        if tool.ui.last_selection != tool.selection {
+            tool.ui.last_selection = tool.selection.clone();
+            tool.ui.edits.clear();
+        }
+        let area = crate::touch::ResponsiveLayout::from_ctx(ctx).usable_rect;
+        let mut open = true;
+        egui::Window::new("Object properties")
+            .id(egui::Id::unique("mobile_object_properties"))
+            .open(&mut open)
+            .fixed_pos(area.min + egui::vec2(8.0, 8.0))
+            .fixed_size(egui::vec2((area.width() - 16.0).max(120.0), (area.height() - 32.0).max(100.0)))
+            .resizable(false)
+            .collapsible(false)
+            .show(ctx, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    ui.label("Rename or change permissions. Use Open or Take from the object menu.");
+                    general::show(ui, p, tool, world, false);
+                });
+            });
+        if !open { tool.close(world, s); }
+        return false;
+    }
     floaters::link_error(ctx, p, tool);
     contents_selection::finish_if_hidden_or_blurred(ctx, tool, world);
     tool.ui.legacy_window = s.legacy_window;

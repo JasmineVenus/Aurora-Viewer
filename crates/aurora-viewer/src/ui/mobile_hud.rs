@@ -31,6 +31,9 @@ pub struct MobileHudState {
     pub collapsed: bool,
     /// Whether the top-left main menu drawer is currently open.
     pub menu_open: bool,
+    /// Local-only HUD focus: an attachment root UUID, never an inventory move.
+    pub focused_hud: Option<uuid::Uuid>,
+    pub hud_picker_open: bool,
     /// Drill-down submenu breadcrumb stack `(command_id, display_label)`.
     menu_path: Vec<(String, String)>,
     /// Live search query inside the mobile main menu drawer.
@@ -51,6 +54,13 @@ impl MobileHudState {
     /// Handle hardware/gesture Back on Android: step up one submenu level or
     /// close the main menu. Returns `true` if the Back event was consumed.
     pub fn handle_back(&mut self) -> bool {
+        if self.hud_picker_open {
+            self.hud_picker_open = false;
+            return true;
+        }
+        if self.focused_hud.take().is_some() {
+            return true;
+        }
         if !self.menu_open {
             return false;
         }
@@ -267,7 +277,7 @@ impl MobileHudState {
 
         // 3. Compact Scrollable Bottom Dock (centered pill bar; wider in landscape to show more icons).
         let max_dock_w = if compact {
-            5.0 * DOCK_BTN_SIZE + 4.0 * 6.0 + 16.0
+            6.0 * DOCK_BTN_SIZE + 5.0 * 6.0 + 16.0
         } else {
             (usable.width() - 280.0).max(520.0)
         };
@@ -296,6 +306,10 @@ impl MobileHudState {
                             }
                             if dock_button(ui, p, "users-group", 0).clicked() {
                                 action.open_people = true;
+                            }
+                            if ui.add_sized([DOCK_BTN_SIZE, DOCK_BTN_SIZE], egui::Button::new("HUDs")).clicked() {
+                                self.close_menu();
+                                self.hud_picker_open = true;
                             }
                             if compact {
                                 if dock_button(ui, p, "map", 0).clicked() {

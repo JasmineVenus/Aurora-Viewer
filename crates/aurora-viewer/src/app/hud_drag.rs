@@ -21,6 +21,94 @@ use aurora_render::HudView;
 use uuid::Uuid;
 
 impl App {
+    /// Draw only the HUD selector/header when a single HUD is focused. The
+    /// actual HUD stays in the renderer so scripted face touches remain real.
+    pub(super) fn show_mobile_hud_focus(&mut self, ctx: &egui::Context, p: &crate::theme::Palette) -> bool {
+        let mut huds = Vec::new();
+        if let Some(me) = self.world.objects.index_of_uuid(&self.world.agent_id).and_then(|i| self.world.objects.get(i)) {
+            for &idx in self.world.objects.children_of(&me.key) {
+                let Some(o) = self.world.objects.get(idx) else { continue };
+                if self.world.hud_root(idx) != Some(idx) || self.world.concealed(idx) {
+                    continue;
+                }
+                let name = o.attachment_item_id().and_then(|id| self.world.inventory.items.get(&id)).map(|item| item.name.clone())
+                    .or_else(|| self.build.props.get(&o.full_id).map(|props| props.name.clone()))
+                    .filter(|name| !name.trim().is_empty())
+                    .unwrap_or_else(|| format!("HUD at point {}", o.attachment_point()));
+                huds.push((o.full_id, name));
+            }
+        }
+        huds.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
+        if self.mobile_hud.focused_hud.is_some_and(|id| !huds.iter().any(|(root, _)| *root == id)) {
+            self.mobile_hud.focused_hud = None;
+            self.touch_nav.clear();
+        }
+        let usable = crate::touch::ResponsiveLayout::from_ctx(ctx).usable_rect;
+        if self.mobile_hud.hud_picker_open {
+            let mut open = true;
+            let mut chosen = None;
+            egui::Window::new("Choose a worn HUD")
+                .id(egui::Id::unique("mobile_hud_picker"))
+                .open(&mut open)
+                .fixed_pos(usable.min + egui::vec2(8.0, 8.0))
+                .fixed_size(egui::vec2((usable.width() - 16.0).max(120.0), (usable.height() - 32.0).max(100.0)))
+                .resizable(false)
+                .collapsible(false)
+                .show(ctx, |ui| {
+                    ui.label("Choose one HUD. All other HUDs and world touch controls will be inactive.");
+                    if huds.is_empty() {
+                        ui.label("No HUDs are attached.");
+                    }
+                    if !self.huds_shown() {
+                        ui.label("HUD visibility is off. Enable HUDs before choosing one.");
+                    }
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        for (id, name) in &huds {
+                            if ui.add_enabled(self.huds_shown(), egui::Button::new(name).min_size(egui::vec2(ui.available_width(), 48.0))).clicked() {
+                                chosen = Some(*id);
+                            }
+                        }
+                    });
+                });
+            if let Some(id) = chosen {
+                self.release_object_hold();
+                self.touch_nav.clear();
+                self.touch_pad.clear();
+                self.build.close(&mut self.world, &mut self.settings.build);
+                self.flush_build();
+                self.mobile_hud.focused_hud = Some(id);
+                self.mobile_hud.hud_picker_open = false;
+            } else if !open {
+                self.mobile_hud.hud_picker_open = false;
+            }
+            return true;
+        }
+        let Some(id) = self.mobile_hud.focused_hud else { return false };
+        let name = huds.iter().find(|(root, _)| *root == id).map(|(_, name)| name.as_str()).unwrap_or("HUD");
+        let mut close = false;
+        egui::Area::new(egui::Id::unique("mobile_hud_focus_header"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(usable.min + egui::vec2(6.0, 6.0))
+            .show(ctx, |ui| {
+                egui::Frame::new().fill(p.panel).inner_margin(6).show(ui, |ui| {
+                    ui.set_max_width((usable.width() - 24.0).max(100.0));
+                    ui.horizontal(|ui| {
+                        if ui.add_sized([64.0, 44.0], egui::Button::new("Close")).clicked() { close = true; }
+                        if ui.add_sized([76.0, 44.0], egui::Button::new("Switch")).clicked() {
+                            self.mobile_hud.hud_picker_open = true;
+                        }
+                        ui.add(egui::Label::new(name).truncate());
+                    });
+                });
+            });
+        if close || !self.huds_shown() {
+            self.mobile_hud.focused_hud = None;
+            self.touch_nav.clear();
+            self.touch_pad.clear();
+        }
+        true
+    }
+
     pub(super) fn refresh_local_huds(&mut self) {
         self.world.refresh_hud_scales();
         let selected = self.build.roots(&self.world);
@@ -37,6 +125,9 @@ impl App {
             || self.mouse_mode != MouseMode::None
         {
             return false;
+        }
+        if self.mobile_hud.focused_hud.is_some() {
+            return true;
         }
         if !self.hud_drag_requested() {
             if !self.build.open || !self.build.hud_selected(&self.world) {
@@ -203,7 +294,7 @@ impl App {
         // The gesture's Control key is the physical key. Command is a
         // shortcut modifier on macOS and must not start the drag.
         // (the gesture starts from a pick of the HUD: none under @interact)
-        !self.build.open && !self.world.rlva_drops_picks() && self.settings.keybinds.held(Action::HudDrag, &self.down, self.physical_mods())
+        !crate::touch::FormFactor::is_touch_device() && !self.build.open && !self.world.rlva_drops_picks() && self.settings.keybinds.held(Action::HudDrag, &self.down, self.physical_mods())
     }
 
     fn demo_hud_drag_binding(&self) -> Option<crate::keybinds::Binding> {

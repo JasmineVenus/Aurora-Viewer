@@ -688,6 +688,11 @@ impl App {
     }
 
     pub(super) fn on_ctx_action(&mut self, act: CtxAction) {
+        if crate::touch::FormFactor::is_touch_device()
+            && matches!(&act, CtxAction::Build | CtxAction::EditTerrain | CtxAction::EditPbr(_) | CtxAction::EditLinkedParts(_) | CtxAction::Link(_) | CtxAction::Unlink(_))
+        {
+            return;
+        }
         match act {
             CtxAction::ObjectProfile(id) => self.open_object_profile(id),
             CtxAction::FindInInventory(id) => self.show_rezzed_in_inventory(id),
@@ -1008,6 +1013,9 @@ impl App {
             CtxAction::Edit(id) => {
                 // pie menu "Edit": select the object, build floater on Edit (handle_object_edit)
                 if let Some(idx) = self.world.objects.index_of_uuid(&id) {
+                    if crate::touch::FormFactor::is_touch_device() {
+                        self.build.close(&mut self.world, &mut self.settings.build);
+                    }
                     self.build.click_select(&mut self.world, &self.settings.build, Some(idx), false);
                     self.build.open_build(crate::build::Tool::Edit);
                     self.build.edit_mode = crate::build::EditMode::Move;
